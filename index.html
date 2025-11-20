@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Brushless Motor Controller - Idle-follow RPM</title>
+<style>
+  :root{
+    --bg:#0f1117;
+    --card:#1c1d22;
+    --accent:#d9ff35;
+    --muted:#9aa0a6;
+    --radius:14px;
+  }
+  html,body{height:100%;margin:0;font-family:Inter,Segoe UI,Arial,Helvetica,sans-serif;background:linear-gradient(180deg,#0b0c10 0%, #0f1117 100%);color:#e8eef8}
+  .wrap{max-width:1100px;margin:28px auto;padding:28px;display:grid;grid-template-columns:1fr 360px 1fr;gap:28px;align-items:start;}
+  .card{background:var(--card);border-radius:var(--radius);padding:18px;box-shadow:0 6px 20px rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.03)}
+  .center-card{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:26px}
+  .slider-wrap{height:320px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px}
+  .track{height:260px;width:48px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,0.02), rgba(255,255,255,0.01));display:flex;align-items:center;justify-content:center;position:relative;padding:8px;}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:260px;height:48px;transform:rotate(-90deg);outline:none;background:transparent;position:relative;}
+  input[type=range]::-webkit-slider-runnable-track{height:6px;background:linear-gradient(90deg,#333,#444);border-radius:6px;}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--accent);box-shadow:0 2px 8px rgba(0,0,0,0.6);border:4px solid #fff;margin-top:-8px}
+  .percent{font-weight:700;color:var(--accent)}
+  .label{color:var(--muted);font-size:14px;margin-bottom:10px}
+  .big-btn{width:260px;height:100px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;color:#fff;border:3px solid rgba(0,0,0,0.12);cursor:pointer;transition:transform .12s ease, box-shadow .12s}
+  .big-btn.off{background:linear-gradient(180deg,#7b2222,#a93434)}    /* merah */
+  .big-btn.on{background:linear-gradient(180deg,#2db24a,#16a34a)}     /* hijau */
+  .big-btn:active{transform:scale(.98)}
+  .display{width:100%;padding:12px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));text-align:center;margin-bottom:8px}
+  .display .title{color:var(--muted);font-size:13px;margin-bottom:6px}
+  .display .value{font-size:28px;font-weight:800;color:var(--accent)}
+  .small-muted{font-size:12px;color:var(--muted)}
+  .top-info{display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:6px}
+  @media (max-width:980px){ .wrap{grid-template-columns:1fr;padding:18px} .center-card{order:2} .slider-wrap{height:220px} .big-btn{width:220px;height:84px;font-size:28px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- LEFT CARD -->
+  <div class="card">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+      <div class="top-info">
+        <div class="display" style="width:100%;max-width:260px;">
+          <div class="title">Left RPM</div>
+          <div class="value" id="rpmLeft">0</div>
+        </div>
+        <div class="percent" id="pctLeft" style="font-size:20px">0%</div>
+      </div>
+
+      <div class="label">Left Motor</div>
+
+      <div class="slider-wrap" style="margin-top:6px">
+        <div class="track">
+          <input id="sliderLeft" type="range" min="0" max="100" step="1" value="0" />
+        </div>
+      </div>
+
+      <div style="height:8px"></div>
+
+      <div class="display" style="width:100%;max-width:320px;">
+        <div class="title">Left Status</div>
+        <div class="small-muted" id="leftStatus">stopped</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CENTER CARD -->
+  <div class="card center-card">
+    <div style="margin-bottom:10px;color:var(--muted);font-weight:600">Controller</div>
+
+    <div id="powerBtn" class="big-btn off" role="button" tabindex="0" aria-pressed="false">OFF</div>
+
+    <div style="height:16px"></div>
+
+    <div class="display" style="width:320px;">
+      <div class="title">Idling RPM</div>
+      <div style="display:flex;align-items:center;justify-content:center;gap:12px;">
+        <div class="value" id="rpmIdle">0</div>
+        <div class="small-muted">(auto)</div>
+      </div>
+    </div>
+
+    <div style="height:12px"></div>
+
+    <div class="display" style="width:320px;">
+      <div class="title">Notes</div>
+      <div class="small-muted">When OFF: idle=0. When ON: idle ramps 0 → 300 over 3s. If slider=0%, motor uses idle RPM.</div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT CARD -->
+  <div class="card">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+      <div class="top-info">
+        <div class="display" style="width:100%;max-width:260px;">
+          <div class="title">Right RPM</div>
+          <div class="value" id="rpmRight">0</div>
+        </div>
+        <div class="percent" id="pctRight" style="font-size:20px">0%</div>
+      </div>
+
+      <div class="label">Right Motor</div>
+
+      <div class="slider-wrap" style="margin-top:6px">
+        <div class="track">
+          <input id="sliderRight" type="range" min="0" max="100" step="1" value="0" />
+        </div>
+      </div>
+
+      <div style="height:8px"></div>
+
+      <div class="display" style="width:100%;max-width:320px;">
+        <div class="title">Right Status</div>
+        <div class="small-muted" id="rightStatus">stopped</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* CONFIG */
+const MAX_RPM = 8000;            // ubah ke 8000 kalau mau
+const IDLE_TARGET_AFTER_ON = 300;
+const IDLE_RAMP_MS = 3000; // 3 seconds
+const SIM_INTERVAL = 100;  // ms update tick
+const SMOOTH_STEP = 40;    // rpm change per tick (sim)
+
+/* ELEMENTS */
+const sliderL = document.getElementById('sliderLeft');
+const sliderR = document.getElementById('sliderRight');
+const pctL = document.getElementById('pctLeft');
+const pctR = document.getElementById('pctRight');
+const rpmLeftEl = document.getElementById('rpmLeft');
+const rpmRightEl = document.getElementById('rpmRight');
+const rpmIdleEl = document.getElementById('rpmIdle');
+const powerBtn = document.getElementById('powerBtn');
+const leftStatus = document.getElementById('leftStatus');
+const rightStatus = document.getElementById('rightStatus');
+
+/* STATE */
+let powerOn = false;
+let targetL = 0;
+let targetR = 0;
+let currentL = 0;
+let currentR = 0;
+let idle = 0;
+let idleRampInterval = null;
+
+/* HELPERS */
+function pctToRpm(pct){ return Math.round((pct/100)*MAX_RPM); }
+function updatePctDisplays(){
+  pctL.innerText = sliderL.value + '%';
+  pctR.innerText = sliderR.value + '%';
+}
+function applyTargetsFromSliders(){
+  targetL = pctToRpm(Number(sliderL.value));
+  targetR = pctToRpm(Number(sliderR.value));
+}
+function sendCmd(obj){ /* Replace with actual integration (HTTP/WebSocket/MQTT) */
+  console.log('CMD ->', obj);
+}
+
+/* POWER HANDLING */
+function setPower(on){
+  powerOn = !!on;
+  powerBtn.setAttribute('aria-pressed', powerOn ? 'true' : 'false');
+  if(powerOn){
+    powerBtn.classList.remove('off'); powerBtn.classList.add('on');
+    powerBtn.textContent = 'ON';
+    startIdleRamp(IDLE_TARGET_AFTER_ON, IDLE_RAMP_MS);
+    sendCmd({type:'POWER', value:true});
+  } else {
+    powerBtn.classList.remove('on'); powerBtn.classList.add('off');
+    powerBtn.textContent = 'OFF';
+    stopIdleRamp();
+    idle = 0;
+    rpmIdleEl.innerText = Math.round(idle);
+    sendCmd({type:'POWER', value:false});
+  }
+}
+
+/* Idle ramp logic: ramp idle from current value to target in duration */
+function startIdleRamp(targetValue, durationMs){
+  stopIdleRamp();
+  const start = idle;
+  const delta = targetValue - start;
+  if(delta <= 0){
+    idle = targetValue;
+    rpmIdleEl.innerText = Math.round(idle);
+    return;
+  }
+  const tick = SIM_INTERVAL;
+  const steps = Math.max(1, Math.round(durationMs / tick));
+  let stepCount = 0;
+  idleRampInterval = setInterval(()=>{
+    stepCount++;
+    const progress = Math.min(1, stepCount / steps);
+    idle = start + delta * progress;
+    rpmIdleEl.innerText = Math.round(idle);
+    if(progress >= 1){
+      stopIdleRamp();
+      idle = targetValue;
+      rpmIdleEl.innerText = Math.round(idle);
+    }
+  }, tick);
+}
+function stopIdleRamp(){ if(idleRampInterval !== null){ clearInterval(idleRampInterval); idleRampInterval = null; } }
+
+/* SLIDER EVENTS */
+function sliderHandler(){
+  updatePctDisplays();
+  applyTargetsFromSliders();
+  // Send setpoint to device if necessary
+  if(powerOn){
+    sendCmd({type:'SET', motor:'both', leftPct: sliderL.value, rightPct: sliderR.value, leftRpm: targetL, rightRpm: targetR});
+  } else {
+    sendCmd({type:'SET_IDLE', leftPct: sliderL.value, rightPct: sliderR.value, leftRpm: targetL, rightRpm: targetR});
+  }
+}
+sliderL.addEventListener('input', sliderHandler);
+sliderL.addEventListener('change', sliderHandler);
+sliderR.addEventListener('input', sliderHandler);
+sliderR.addEventListener('change', sliderHandler);
+
+/* POWER BUTTON (click + keyboard) */
+powerBtn.addEventListener('click', ()=> setPower(!powerOn));
+powerBtn.addEventListener('keydown', (e)=> { if(e.key === 'Enter' || e.key === ' ') setPower(!powerOn); });
+
+/* INIT */
+updatePctDisplays();
+applyTargetsFromSliders();
+rpmIdleEl.innerText = Math.round(idle);
+leftStatus.innerText = 'stopped';
+rightStatus.innerText = 'stopped';
+
+/* SIMULATION LOOP
+   Key fix:
+   - If powerOn AND slider == 0 -> use idle as target (so RPM above slider follows idle)
+   - If slider > 0 -> use target from slider
+   - If powerOff -> use idle (which is 0)
+*/
+setInterval(()=>{
+  const effectiveIdle = Math.round(idle); // current idle (0 when off)
+  // choose targets: if powerOn and slider == 0 => idle, else slider-mapped target
+  const leftSliderPct = Number(sliderL.value);
+  const rightSliderPct = Number(sliderR.value);
+
+  const tL = powerOn ? (leftSliderPct === 0 ? effectiveIdle : targetL) : effectiveIdle;
+  const tR = powerOn ? (rightSliderPct === 0 ? effectiveIdle : targetR) : effectiveIdle;
+
+  // smooth move currentL/currentR toward chosen targets
+  if(currentL < tL) currentL = Math.min(tL, currentL + SMOOTH_STEP);
+  else if(currentL > tL) currentL = Math.max(tL, currentL - SMOOTH_STEP);
+
+  if(currentR < tR) currentR = Math.min(tR, currentR + SMOOTH_STEP);
+  else if(currentR > tR) currentR = Math.max(tR, currentR - SMOOTH_STEP);
+
+  // update displays (RPM above slider now follows currentL/currentR)
+  rpmLeftEl.innerText = Math.round(currentL);
+  rpmRightEl.innerText = Math.round(currentR);
+
+  leftStatus.innerText = (currentL > 0 ? 'running' : 'stopped');
+  rightStatus.innerText = (currentR > 0 ? 'running' : 'stopped');
+
+}, SIM_INTERVAL);
+
+</script>
+</body>
+</html>
